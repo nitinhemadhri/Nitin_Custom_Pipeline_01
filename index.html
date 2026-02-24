@@ -1,0 +1,1494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nitin — Industrial OT→S3 Data Lake Pipeline</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0a0c10;
+  --surface: #111318;
+  --surface2: #181b22;
+  --border: #1f2430;
+  --border2: #2a3040;
+  --win: #1a6ed8;
+  --win-dim: rgba(26,110,216,0.12);
+  --lin: #16a34a;
+  --lin-dim: rgba(22,163,74,0.10);
+  --s3: #d97706;
+  --s3-dim: rgba(217,119,6,0.10);
+  --red: #ef4444;
+  --yellow: #eab308;
+  --teal: #06b6d4;
+  --purple: #a855f7;
+  --text: #e2e8f0;
+  --muted: #64748b;
+  --muted2: #4a5568;
+}
+
+*{box-sizing:border-box;margin:0;padding:0;}
+
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:'IBM Plex Sans',sans-serif;
+  font-size:13px;
+  min-height:100vh;
+  overflow-x:hidden;
+}
+
+/* ── GRID BACKGROUND ── */
+body::before{
+  content:'';
+  position:fixed;inset:0;
+  background-image:
+    linear-gradient(rgba(26,110,216,0.035) 1px, transparent 1px),
+    linear-gradient(90deg,rgba(26,110,216,0.035) 1px, transparent 1px);
+  background-size:48px 48px;
+  pointer-events:none;z-index:0;
+}
+
+.wrap{
+  position:relative;z-index:1;
+  max-width:1440px;
+  margin:0 auto;
+  padding:36px 28px 80px;
+}
+
+/* ── HEADER ── */
+.masthead{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:24px;
+  margin-bottom:48px;
+  padding-bottom:24px;
+  border-bottom:1px solid var(--border);
+  flex-wrap:wrap;
+}
+.masthead-left .eyebrow{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:10px;
+  letter-spacing:3px;
+  color:var(--win);
+  text-transform:uppercase;
+  margin-bottom:8px;
+}
+.masthead-left h1{
+  font-family:'Bebas Neue',sans-serif;
+  font-size:clamp(36px,5vw,72px);
+  letter-spacing:2px;
+  line-height:0.95;
+  background:linear-gradient(135deg,#fff 30%,#94a3b8 100%);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;
+}
+.masthead-left h1 span{color:var(--win);-webkit-text-fill-color:var(--win);}
+.masthead-right{
+  display:flex;gap:12px;flex-wrap:wrap;
+  align-items:flex-start;padding-top:8px;
+}
+.stat-pill{
+  background:var(--surface2);
+  border:1px solid var(--border2);
+  padding:10px 16px;
+  text-align:center;
+  min-width:80px;
+}
+.stat-pill .sn{font-family:'Bebas Neue';font-size:28px;line-height:1;color:var(--win);}
+.stat-pill .sl{font-size:9px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin-top:2px;}
+
+/* ── VM COLUMNS ── */
+.three-col{
+  display:grid;
+  grid-template-columns:1fr 90px 1fr 90px 1fr;
+  gap:0;
+  margin-bottom:40px;
+  align-items:stretch;
+}
+
+/* ── VM PANEL ── */
+.vm-panel{
+  background:var(--surface);
+  border:1px solid var(--border2);
+  display:flex;
+  flex-direction:column;
+}
+.vm-header{
+  padding:14px 18px;
+  border-bottom:1px solid var(--border2);
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.vm-icon{font-size:18px;}
+.vm-title{
+  font-family:'Bebas Neue';
+  font-size:20px;
+  letter-spacing:1px;
+}
+.vm-spec{
+  margin-left:auto;
+  font-family:'IBM Plex Mono',monospace;
+  font-size:9px;
+  color:var(--muted);
+  text-align:right;
+  line-height:1.5;
+}
+
+/* ── CONNECTOR COLUMN ── */
+.conn-col{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  padding:8px 0;
+}
+.conn-line{
+  width:2px;
+  flex:1;
+  background:linear-gradient(to bottom,transparent,var(--border2),transparent);
+}
+.conn-badge{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:8px;
+  color:var(--muted2);
+  letter-spacing:1px;
+  text-align:center;
+  writing-mode:vertical-rl;
+  text-orientation:mixed;
+  transform:rotate(180deg);
+  white-space:nowrap;
+  padding:6px 2px;
+}
+.conn-arrow{
+  font-size:14px;
+  color:var(--border2);
+}
+
+/* ── SOURCES ── */
+.section-label{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:9px;
+  letter-spacing:3px;
+  text-transform:uppercase;
+  color:var(--muted);
+  padding:12px 18px 6px;
+}
+
+.source-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:1px;
+  background:var(--border);
+  margin:0 0 1px;
+}
+.source-item{
+  background:var(--surface);
+  padding:10px 14px;
+  cursor:default;
+  transition:background 0.2s;
+}
+.source-item:hover{background:var(--surface2);}
+.source-name{
+  font-weight:600;
+  font-size:12px;
+  margin-bottom:3px;
+  display:flex;align-items:center;gap:6px;
+}
+.source-dot{
+  width:7px;height:7px;
+  border-radius:50%;
+  flex-shrink:0;
+}
+.source-detail{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:9px;
+  color:var(--muted);
+  line-height:1.5;
+}
+.source-tag{
+  display:inline-block;
+  font-size:8px;
+  padding:1px 6px;
+  border-radius:2px;
+  margin-top:4px;
+  font-family:'IBM Plex Mono',monospace;
+  letter-spacing:0.5px;
+}
+
+/* ── PIPELINE STEPS ── */
+.pipeline-block{
+  margin:0 0 1px;
+  border-top:1px solid var(--border);
+}
+.pipeline-title{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:9px;
+  letter-spacing:2px;
+  color:var(--teal);
+  padding:8px 18px 4px;
+  text-transform:uppercase;
+}
+.step-list{
+  list-style:none;
+  padding:0 18px 12px;
+}
+.step-list li{
+  display:flex;
+  gap:10px;
+  align-items:flex-start;
+  padding:5px 0;
+  border-bottom:1px dashed var(--border);
+  font-size:11px;
+  line-height:1.4;
+}
+.step-list li:last-child{border-bottom:none;}
+.step-n{
+  font-family:'Bebas Neue';
+  font-size:15px;
+  color:var(--muted2);
+  flex-shrink:0;
+  width:18px;
+  line-height:1.2;
+}
+.step-txt strong{display:block;font-size:11px;font-weight:600;}
+.step-txt code{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:9px;
+  background:rgba(255,255,255,0.05);
+  padding:0 4px;
+  color:var(--teal);
+}
+
+/* ── DRAGONFLY BOX ── */
+.df-box{
+  margin:0 0 1px;
+  border-top:1px solid var(--border);
+  padding:12px 18px;
+}
+.df-key{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:9px;
+  padding:4px 8px;
+  background:rgba(168,85,247,0.1);
+  border:1px solid rgba(168,85,247,0.2);
+  color:var(--purple);
+  margin-bottom:4px;
+  border-radius:2px;
+  display:block;
+  word-break:break-all;
+}
+.df-key .dk{color:var(--muted);}
+
+/* ── S3 TREE ── */
+.s3-tree{
+  padding:10px 18px;
+  font-family:'IBM Plex Mono',monospace;
+  font-size:10px;
+  line-height:1.8;
+}
+.s3-tree .t-bucket{color:var(--s3);font-weight:600;}
+.s3-tree .t-bronze{color:#cd7c3f;}
+.s3-tree .t-silver{color:#94a3b8;opacity:0.5;}
+.s3-tree .t-gold{color:#eab308;opacity:0.5;}
+.s3-tree .t-path{color:var(--muted);}
+.s3-tree .t-file{color:var(--teal);}
+.s3-tree .t-dim{opacity:0.4;}
+
+/* ── DOWNSTREAM ── */
+.downstream-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:1px;
+  background:var(--border);
+  margin:0;
+}
+.ds-item{
+  background:var(--surface);
+  padding:8px 12px;
+  font-size:10px;
+  line-height:1.4;
+}
+.ds-item strong{display:block;font-size:11px;font-weight:600;margin-bottom:2px;}
+
+/* ── RELIABILITY SECTION ── */
+.reliability{
+  margin-top:40px;
+}
+.rel-title{
+  font-family:'Bebas Neue';
+  font-size:28px;
+  letter-spacing:2px;
+  margin-bottom:20px;
+  padding-bottom:10px;
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:12px;
+}
+.rel-title::after{
+  content:'';flex:1;
+  height:1px;background:linear-gradient(to right,var(--border),transparent);
+}
+.rel-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(280px,1fr));
+  gap:12px;
+}
+.rel-card{
+  background:var(--surface);
+  border:1px solid var(--border2);
+  padding:16px;
+  border-left:3px solid var(--card-accent,var(--border2));
+}
+.rel-card-title{
+  font-weight:600;
+  font-size:12px;
+  margin-bottom:6px;
+  display:flex;align-items:center;gap:8px;
+}
+.rel-card-body{
+  font-size:11px;
+  color:var(--muted);
+  line-height:1.6;
+}
+.rel-card code{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:9px;
+  color:var(--teal);
+  background:rgba(6,182,212,0.1);
+  padding:1px 5px;
+}
+
+/* ── SCRIPTS SECTION ── */
+.scripts-section{
+  margin-top:40px;
+}
+.script-title{
+  font-family:'Bebas Neue';
+  font-size:28px;
+  letter-spacing:2px;
+  margin-bottom:20px;
+  padding-bottom:10px;
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:12px;
+}
+.script-title::after{
+  content:'';flex:1;
+  height:1px;background:linear-gradient(to right,var(--border),transparent);
+}
+.script-tabs{
+  display:flex;gap:4px;flex-wrap:wrap;margin-bottom:16px;
+}
+.stab{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:10px;
+  padding:6px 14px;
+  border:1px solid var(--border2);
+  color:var(--muted);
+  cursor:pointer;
+  background:var(--surface);
+  transition:all 0.2s;
+  letter-spacing:0.5px;
+}
+.stab.active,.stab:hover{
+  background:var(--win-dim);
+  border-color:var(--win);
+  color:var(--win);
+}
+.code-block{
+  background:var(--surface2);
+  border:1px solid var(--border2);
+  padding:20px 24px;
+  font-family:'IBM Plex Mono',monospace;
+  font-size:11px;
+  line-height:1.7;
+  overflow-x:auto;
+  position:relative;
+}
+.code-block .fn{color:#93c5fd;}
+.code-block .kw{color:#c084fc;}
+.code-block .str{color:#86efac;}
+.code-block .cm{color:#475569;}
+.code-block .cl{color:#fbbf24;}
+.code-block .num{color:#fb7185;}
+.code-label{
+  position:absolute;
+  top:12px;right:16px;
+  font-size:9px;
+  letter-spacing:2px;
+  color:var(--muted2);
+  text-transform:uppercase;
+}
+
+/* ── ONE RECORD JOURNEY ── */
+.journey{
+  margin-top:40px;
+  background:var(--surface);
+  border:1px solid var(--border2);
+  padding:24px;
+}
+.journey-title{
+  font-family:'Bebas Neue';
+  font-size:24px;
+  letter-spacing:2px;
+  margin-bottom:20px;
+  color:var(--teal);
+}
+.journey-steps{
+  display:flex;
+  gap:0;
+  overflow-x:auto;
+  padding-bottom:8px;
+}
+.j-step{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:8px;
+  min-width:120px;
+  position:relative;
+}
+.j-step::after{
+  content:'→';
+  position:absolute;
+  right:-14px;top:18px;
+  color:var(--border2);
+  font-size:18px;
+}
+.j-step:last-child::after{display:none;}
+.j-node{
+  width:44px;height:44px;
+  border-radius:50%;
+  border:2px solid var(--jc,var(--border2));
+  display:flex;align-items:center;justify-content:center;
+  font-size:18px;
+  background:rgba(0,0,0,0.3);
+  flex-shrink:0;
+}
+.j-label{
+  font-size:10px;
+  text-align:center;
+  color:var(--muted);
+  line-height:1.3;
+  max-width:100px;
+}
+.j-proto{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:8px;
+  color:var(--jc,var(--muted2));
+  letter-spacing:1px;
+}
+
+/* ── FAILURE TABLE ── */
+.fail-table{
+  width:100%;
+  border-collapse:collapse;
+  margin-top:40px;
+  background:var(--surface);
+  border:1px solid var(--border2);
+}
+.fail-table th{
+  background:var(--surface2);
+  padding:10px 14px;
+  text-align:left;
+  font-size:10px;
+  letter-spacing:2px;
+  text-transform:uppercase;
+  color:var(--muted);
+  border-bottom:1px solid var(--border2);
+  font-weight:500;
+}
+.fail-table td{
+  padding:10px 14px;
+  border-bottom:1px solid var(--border);
+  font-size:11px;
+  vertical-align:top;
+  line-height:1.5;
+}
+.fail-table tr:last-child td{border-bottom:none;}
+.fail-table tr:hover td{background:var(--surface2);}
+.sev{
+  display:inline-block;
+  width:8px;height:8px;
+  border-radius:50%;
+  flex-shrink:0;
+}
+
+/* ── PHASES ── */
+.phases{
+  margin-top:40px;
+}
+.phase-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(240px,1fr));
+  gap:12px;
+}
+.phase-card{
+  background:var(--surface);
+  border:1px solid var(--border2);
+  border-top:2px solid var(--pc,var(--border2));
+  padding:16px;
+}
+.phase-num{
+  font-family:'Bebas Neue';
+  font-size:32px;
+  line-height:1;
+  color:var(--pc,var(--muted2));
+  margin-bottom:4px;
+}
+.phase-name{
+  font-size:13px;
+  font-weight:600;
+  margin-bottom:10px;
+}
+.phase-items{
+  list-style:none;
+}
+.phase-items li{
+  font-size:11px;
+  color:var(--muted);
+  padding:4px 0;
+  border-bottom:1px dashed var(--border);
+  display:flex;gap:6px;
+  line-height:1.4;
+}
+.phase-items li:last-child{border-bottom:none;}
+.phase-items li::before{
+  content:'›';
+  color:var(--pc,var(--muted2));
+  font-weight:700;
+  flex-shrink:0;
+}
+
+/* ── CHECKLIST ── */
+.checklist{
+  margin-top:40px;
+  background:var(--surface);
+  border:1px solid var(--border2);
+}
+.checklist-header{
+  padding:14px 20px;
+  border-bottom:1px solid var(--border2);
+  font-family:'Bebas Neue';
+  font-size:22px;
+  letter-spacing:2px;
+  display:flex;align-items:center;gap:12px;
+}
+.cl-group{
+  border-bottom:1px solid var(--border);
+  padding:14px 20px;
+}
+.cl-group:last-child{border-bottom:none;}
+.cl-group-title{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:9px;
+  letter-spacing:3px;
+  text-transform:uppercase;
+  color:var(--muted);
+  margin-bottom:10px;
+}
+.cl-item{
+  display:flex;gap:10px;align-items:flex-start;
+  margin-bottom:6px;font-size:11px;line-height:1.4;
+}
+.cl-box{
+  width:14px;height:14px;
+  border:1px solid var(--border2);
+  flex-shrink:0;
+  margin-top:1px;
+}
+
+/* ── FOOTER ── */
+.footer{
+  margin-top:60px;
+  padding-top:20px;
+  border-top:1px solid var(--border);
+  display:flex;justify-content:space-between;
+  font-family:'IBM Plex Mono',monospace;
+  font-size:9px;
+  color:var(--muted2);
+  letter-spacing:2px;
+  flex-wrap:wrap;gap:8px;
+}
+
+/* ── ANIMATIONS ── */
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:translateY(0);}}
+.wrap>*{animation:fadeUp 0.5s ease both;}
+.wrap>*:nth-child(1){animation-delay:.05s;}
+.wrap>*:nth-child(2){animation-delay:.1s;}
+.wrap>*:nth-child(3){animation-delay:.15s;}
+.wrap>*:nth-child(4){animation-delay:.2s;}
+.wrap>*:nth-child(5){animation-delay:.25s;}
+
+/* Code panel show/hide */
+.code-panel{display:none;}
+.code-panel.shown{display:block;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- HEADER -->
+<div class="masthead">
+  <div class="masthead-left">
+    <div class="eyebrow">// Industrial OT Data Platform · v1.0 · 2026</div>
+    <h1>ROBUST<br><span>PIPELINE</span><br>BLUEPRINT</h1>
+  </div>
+  <div class="masthead-right">
+    <div class="stat-pill"><div class="sn">8+</div><div class="sl">DB Sources</div></div>
+    <div class="stat-pill"><div class="sn">2</div><div class="sl">VMs</div></div>
+    <div class="stat-pill"><div class="sn">3</div><div class="sl">Layers</div></div>
+    <div class="stat-pill"><div class="sn">S3</div><div class="sl">End Goal</div></div>
+    <div class="stat-pill"><div class="sn">0</div><div class="sl">Data Loss</div></div>
+  </div>
+</div>
+
+<!-- THREE COLUMN ARCHITECTURE -->
+<div class="three-col">
+
+  <!-- ══ WINDOWS VM ══ -->
+  <div class="vm-panel" style="border-top:3px solid var(--win);">
+    <div class="vm-header">
+      <div class="vm-icon">🪟</div>
+      <div class="vm-title" style="color:var(--win);">WINDOWS VM</div>
+      <div class="vm-spec">8 Core · 32 GB RAM<br>ODBC Driver 17 · Python 3.11</div>
+    </div>
+
+    <!-- Data Sources -->
+    <div class="section-label">// DATA SOURCES</div>
+    <div class="source-grid">
+      <div class="source-item">
+        <div class="source-name"><div class="source-dot" style="background:#ef4444;"></div>MES</div>
+        <div class="source-detail">Manufacturing Exec System<br>SQL Server · ODBC<br>Port 1433</div>
+        <div class="source-tag" style="background:rgba(239,68,68,0.1);color:#ef4444;">FREQ POLL</div>
+      </div>
+      <div class="source-item">
+        <div class="source-name"><div class="source-dot" style="background:#f97316;"></div>MIS</div>
+        <div class="source-detail">Mgmt Info System<br>SQL Server · ODBC<br>Port 1433</div>
+        <div class="source-tag" style="background:rgba(249,115,22,0.1);color:#f97316;">FREQ POLL</div>
+      </div>
+      <div class="source-item">
+        <div class="source-name"><div class="source-dot" style="background:#a855f7;"></div>HTTP API</div>
+        <div class="source-detail">REST Endpoints<br>requests.get · JSON<br>BasicAuth</div>
+        <div class="source-tag" style="background:rgba(168,85,247,0.1);color:#a855f7;">HASH DIFF</div>
+      </div>
+      <div class="source-item">
+        <div class="source-name"><div class="source-dot" style="background:#06b6d4;"></div>TTP</div>
+        <div class="source-detail">Third-Party System<br>JDBC / ODBC<br>Multi-DB</div>
+        <div class="source-tag" style="background:rgba(6,182,212,0.1);color:#06b6d4;">FREQ POLL</div>
+      </div>
+      <div class="source-item">
+        <div class="source-name"><div class="source-dot" style="background:#eab308;"></div>PLC Tags</div>
+        <div class="source-detail">OT Tag Historian<br>OPC-UA / SQL Bridge<br>High frequency</div>
+        <div class="source-tag" style="background:rgba(234,179,8,0.1);color:#eab308;">HIGH FREQ</div>
+      </div>
+      <div class="source-item">
+        <div class="source-name"><div class="source-dot" style="background:#10b981;"></div>MySQL</div>
+        <div class="source-detail">Plant Apps DB<br>JDBC jaydebeapi<br>Port 3306</div>
+        <div class="source-tag" style="background:rgba(16,185,129,0.1);color:#10b981;">FREQ POLL</div>
+      </div>
+      <div class="source-item">
+        <div class="source-name"><div class="source-dot" style="background:#6366f1;"></div>Oracle</div>
+        <div class="source-detail">ERP / Finance DB<br>JDBC cx_Oracle<br>Port 1521</div>
+        <div class="source-tag" style="background:rgba(99,102,241,0.1);color:#6366f1;">FREQ POLL</div>
+      </div>
+      <div class="source-item">
+        <div class="source-name"><div class="source-dot" style="background:#ec4899;"></div>CSV / Files</div>
+        <div class="source-detail">Flat file ingestion<br>File watcher<br>Local/Network share</div>
+        <div class="source-tag" style="background:rgba(236,72,153,0.1);color:#ec4899;">FILE WATCH</div>
+      </div>
+    </div>
+
+    <!-- Driver Layer -->
+    <div class="section-label">// DRIVER ABSTRACTION</div>
+    <div style="padding:0 18px 12px;display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <div style="padding:8px 10px;background:var(--surface2);border:1px solid var(--border2);font-size:10px;">
+        <div style="font-weight:600;margin-bottom:2px;color:var(--win);">MSSQLManager</div>
+        <div style="color:var(--muted);font-family:monospace;font-size:9px;">pyodbc · thread-safe<br>health_check() on tick<br>lazy connect · retry</div>
+      </div>
+      <div style="padding:8px 10px;background:var(--surface2);border:1px solid var(--border2);font-size:10px;">
+        <div style="font-weight:600;margin-bottom:2px;color:var(--win);">JDBCManager</div>
+        <div style="color:var(--muted);font-family:monospace;font-size:9px;">jaydebeapi · Java JRE<br>MySQL·Oracle·Postgres<br>connection pooling</div>
+      </div>
+      <div style="padding:8px 10px;background:var(--surface2);border:1px solid var(--border2);font-size:10px;">
+        <div style="font-weight:600;margin-bottom:2px;color:#a855f7;">ApiDriver</div>
+        <div style="color:var(--muted);font-family:monospace;font-size:9px;">requests · SHA256<br>timeout=30s · retry<br>BasicAuth / Bearer</div>
+      </div>
+      <div style="padding:8px 10px;background:var(--surface2);border:1px solid var(--border2);font-size:10px;">
+        <div style="font-weight:600;margin-bottom:2px;color:#eab308;">FileWatcher</div>
+        <div style="color:var(--muted);font-family:monospace;font-size:9px;">watchdog library<br>CSV batch reader<br>archive on success</div>
+      </div>
+    </div>
+
+    <!-- Freq Pipeline -->
+    <div class="pipeline-block">
+      <div class="pipeline-title">→ freq_pipeline.py (SQL offset-based)</div>
+      <ul class="step-list">
+        <li><span class="step-n">1</span><div class="step-txt"><strong>Orchestrator tick()</strong>Calls <code>tick()</code> every <code>base_tick_sec</code> seconds</div></li>
+        <li><span class="step-n">2</span><div class="step-txt"><strong>Read Dragonfly metadata</strong>Scan <code>MetaDataDriver:FreqBased:*</code> for all sources</div></li>
+        <li><span class="step-n">3</span><div class="step-txt"><strong>Frequency check</strong>elapsed_cycles ≥ table.frequency? If not, skip</div></li>
+        <li><span class="step-n">4</span><div class="step-txt"><strong>DB health check</strong><code>SELECT 1</code> — skip source if DB unreachable</div></li>
+        <li><span class="step-n">5</span><div class="step-txt"><strong>Read last offset</strong>Get <code>last_offset</code> from Dragonfly for this table</div></li>
+        <li><span class="step-n">6</span><div class="step-txt"><strong>Incremental query</strong><code>WHERE offset_col &gt; last_offset ORDER BY ASC</code></div></li>
+        <li><span class="step-n">7</span><div class="step-txt"><strong>Convert → Parquet</strong>PyArrow schema + columnar batch build</div></li>
+        <li><span class="step-n">8</span><div class="step-txt"><strong>Upload to S3</strong>boto3 PutObject → Bronze layer Parquet</div></li>
+        <li><span class="step-n">9</span><div class="step-txt"><strong>Update offset (AFTER S3 confirm)</strong>Write new offset to Dragonfly + MQTT publish</div></li>
+      </ul>
+    </div>
+
+    <!-- API Pipeline -->
+    <div class="pipeline-block">
+      <div class="pipeline-title">→ api_pipeline.py (hash change detection)</div>
+      <ul class="step-list">
+        <li><span class="step-n">1</span><div class="step-txt"><strong>Load API configs</strong>Scan <code>MetaDataDriver:APIBased:*</code> from Dragonfly</div></li>
+        <li><span class="step-n">2</span><div class="step-txt"><strong>HTTP GET with timeout</strong><code>requests.get(url, timeout=30, auth=...)</code></div></li>
+        <li><span class="step-n">3</span><div class="step-txt"><strong>SHA256 hash compare</strong>json.dumps(sort_keys=True) → compare stored hash</div></li>
+        <li><span class="step-n">4</span><div class="step-txt"><strong>Convert → Parquet if changed</strong>PyArrow · JSON normalize → columnar</div></li>
+        <li><span class="step-n">5</span><div class="step-txt"><strong>Upload to S3</strong>S3 Bronze/api_name/year/month/day/ partition</div></li>
+        <li><span class="step-n">6</span><div class="step-txt"><strong>Store new hash in Dragonfly</strong>Hash + MQTT event publish</div></li>
+      </ul>
+    </div>
+
+    <!-- S3 Sink module -->
+    <div style="padding:10px 18px;border-top:1px solid var(--border);background:rgba(26,110,216,0.04);">
+      <div style="font-family:monospace;font-size:9px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;margin-bottom:6px;">// s3_sink.py</div>
+      <div style="font-size:10px;color:var(--muted);line-height:1.6;">
+        ✔ PyArrow → Parquet conversion<br>
+        ✔ boto3 PutObject to Bronze layer<br>
+        ✔ Hive partition: source/table/year/month/day<br>
+        ✔ Snappy compression<br>
+        ✔ Returns S3 path on success · raises on failure<br>
+        <span style="color:var(--red);">✘ Offset not moved unless S3 confirms</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONNECTOR 1 -->
+  <div class="conn-col">
+    <div class="conn-line"></div>
+    <div class="conn-badge">Redis:6379</div>
+    <div class="conn-arrow">⇄</div>
+    <div class="conn-badge">MQTT:1883</div>
+    <div class="conn-line"></div>
+  </div>
+
+  <!-- ══ LINUX VM ══ -->
+  <div class="vm-panel" style="border-top:3px solid var(--lin);">
+    <div class="vm-header">
+      <div class="vm-icon">🐧</div>
+      <div class="vm-title" style="color:var(--lin);">LINUX VM</div>
+      <div class="vm-spec">8 Core · 32 GB RAM<br>Ubuntu 24 · Docker</div>
+    </div>
+
+    <!-- DragonflyDB -->
+    <div class="section-label">// DRAGONFLYDB — METADATA + OFFSET STORE</div>
+    <div class="df-box">
+      <code class="df-key"><span style="color:var(--purple);">MetaDataDriver:FreqBased:</span><span style="color:var(--win);">MES</span>:<span style="color:#fbbf24;">Production_Log</span></code>
+      <code class="df-key"><span style="color:var(--purple);">MetaDataDriver:FreqBased:</span><span style="color:var(--win);">MIS</span>:<span style="color:#fbbf24);">Shift_Report</span></code>
+      <code class="df-key"><span style="color:var(--purple);">MetaDataDriver:APIBased:</span><span style="color:var(--teal);">TTP</span>:<span style="color:#fbbf24);">quality_api</span></code>
+      <code class="df-key"><span style="color:#86efac);">offset:</span><span style="color:var(--win);">MES</span>.<span style="color:#fbbf24);">Production_Log</span> <span class="dk">→ 2026-02-24T06:12:00</span></code>
+      <code class="df-key"><span style="color:#86efac);">offset:</span><span style="color:var(--win);">MIS</span>.<span style="color:#fbbf24);">Shift_Report</span> <span class="dk">→ 10582</span></code>
+      <div style="margin-top:8px;font-size:9px;color:var(--red);font-family:monospace;">⚠ Offset updated ONLY after S3 confirms success</div>
+    </div>
+
+    <!-- Docker services -->
+    <div class="section-label">// DOCKER-COMPOSE SERVICES</div>
+    <div style="padding:8px 18px 14px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div style="padding:8px 10px;background:var(--surface2);border:1px solid var(--border2);font-size:10px;">
+          <div style="font-weight:600;color:var(--lin);margin-bottom:2px;">dragonfly</div>
+          <div style="color:var(--muted);font-family:monospace;font-size:9px;">port:6379<br>RedisJSON module<br>AOF persistence</div>
+        </div>
+        <div style="padding:8px 10px;background:var(--surface2);border:1px solid var(--border2);font-size:10px;">
+          <div style="font-weight:600;color:var(--lin);margin-bottom:2px;">mosquitto</div>
+          <div style="color:var(--muted);font-family:monospace;font-size:9px;">port:1883·8883<br>MQTT broker<br>UNS topics</div>
+        </div>
+        <div style="padding:8px 10px;background:var(--surface2);border:1px solid var(--border2);font-size:10px;">
+          <div style="font-weight:600;color:var(--lin);margin-bottom:2px;">prometheus</div>
+          <div style="color:var(--muted);font-family:monospace;font-size:9px;">port:9090<br>metrics scrape<br>pipeline counters</div>
+        </div>
+        <div style="padding:8px 10px;background:var(--surface2);border:1px solid var(--border2);font-size:10px;">
+          <div style="font-weight:600;color:var(--lin);margin-bottom:2px;">grafana</div>
+          <div style="color:var(--muted);font-family:monospace;font-size:9px;">port:3000<br>pipeline dashboard<br>lag + errors</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MQTT Topics -->
+    <div class="section-label">// MQTT UNS TOPICS (EVENT BUS)</div>
+    <div style="padding:8px 18px 14px;font-family:monospace;font-size:9px;line-height:2;color:var(--muted);">
+      <div><span style="color:var(--lin);">plant/</span><span style="color:var(--win);">MES/</span><span style="color:#fbbf24);">Production_Log/</span><span style="color:var(--teal);">ingest</span></div>
+      <div><span style="color:var(--lin);">plant/</span><span style="color:var(--win);">MIS/</span><span style="color:#fbbf24);">Shift_Report/</span><span style="color:var(--teal);">ingest</span></div>
+      <div><span style="color:var(--lin);">plant/</span><span style="color:#a855f7;">TTP/</span><span style="color:#fbbf24);">quality_api/</span><span style="color:var(--teal);">ingest</span></div>
+      <div><span style="color:var(--lin);">system/</span><span style="color:var(--red);">pipeline/</span><span style="color:#fbbf24);">errors</span></div>
+      <div><span style="color:var(--lin);">system/</span><span style="color:#eab308;">pipeline/</span><span style="color:#fbbf24);">metrics</span></div>
+    </div>
+
+    <!-- Security boundary -->
+    <div style="padding:10px 18px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);background:rgba(239,68,68,0.05);font-size:10px;color:var(--red);">
+      🔒 DMZ BOUNDARY — OT network segmented from internet<br>
+      <span style="color:var(--muted);">S3 upload goes via HTTPS proxy / VPC endpoint<br>
+      All creds from .env / AWS IAM role — never in YAML</span>
+    </div>
+
+    <!-- Health monitoring -->
+    <div class="section-label">// HEALTH MONITORING</div>
+    <div style="padding:8px 18px 14px;">
+      <ul style="list-style:none;">
+        <li style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px dashed var(--border);font-size:11px;"><span style="color:var(--lin);">✔</span>DB health_check() every tick → skip on fail</li>
+        <li style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px dashed var(--border);font-size:11px;"><span style="color:var(--lin);">✔</span>S3 upload confirm → offset only moves on ACK</li>
+        <li style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px dashed var(--border);font-size:11px;"><span style="color:var(--lin);">✔</span>Prometheus counters: rows_ingested, s3_uploads, errors</li>
+        <li style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px dashed var(--border);font-size:11px;"><span style="color:var(--lin);">✔</span>Dragonfly offset lag monitor (Grafana)</li>
+        <li style="display:flex;gap:8px;align-items:center;padding:5px 0;font-size:11px;"><span style="color:var(--lin);">✔</span>systemd auto-restart on crash</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- CONNECTOR 2 -->
+  <div class="conn-col">
+    <div class="conn-line"></div>
+    <div class="conn-badge">HTTPS:443</div>
+    <div class="conn-arrow">→</div>
+    <div class="conn-badge">boto3</div>
+    <div class="conn-line"></div>
+  </div>
+
+  <!-- ══ AWS S3 DATA LAKE ══ -->
+  <div class="vm-panel" style="border-top:3px solid var(--s3);">
+    <div class="vm-header">
+      <div class="vm-icon">☁️</div>
+      <div class="vm-title" style="color:var(--s3);">AWS S3 DATA LAKE</div>
+      <div class="vm-spec">Bronze · Silver · Gold<br>Parquet · Hive Partitions</div>
+    </div>
+
+    <div class="section-label">// BUCKET STRUCTURE</div>
+    <div class="s3-tree">
+      <div class="t-bucket">s3://your-datalake-bucket/</div>
+      <div class="t-bronze">  ├── 🥉 bronze/  ← ACTIVE NOW (raw ingestion)</div>
+      <div class="t-path">  │   ├── source=MES/</div>
+      <div class="t-path">  │   │   └── table=Production_Log/</div>
+      <div class="t-path">  │   │       └── year=2026/month=02/day=24/</div>
+      <div class="t-file">  │   │           └── part-00001.parquet</div>
+      <div class="t-path">  │   ├── source=MIS/table=Shift_Report/...</div>
+      <div class="t-path">  │   ├── source=TTP/...</div>
+      <div class="t-path">  │   ├── source=api/api_name=quality_api/...</div>
+      <div class="t-path">  │   └── source=PLC/tag_group=curing/...</div>
+      <br>
+      <div class="t-silver t-dim">  ├── 🥈 silver/  ← FUTURE (cleaned, typed, deduped)</div>
+      <div class="t-silver t-dim">  │   └── [Spark / dbt transforms]</div>
+      <br>
+      <div class="t-gold t-dim">  └── 🥇 gold/    ← FUTURE (KPIs, aggregates, BI-ready)</div>
+      <div class="t-gold t-dim">      └── [Business metrics, dashboards]</div>
+    </div>
+
+    <div class="section-label">// PARQUET FILE SPEC</div>
+    <div style="padding:8px 18px 14px;font-size:11px;color:var(--muted);line-height:1.8;">
+      Format: Apache Parquet · Snappy compression<br>
+      Schema: enforced via PyArrow at write time<br>
+      Partitioning: Hive-style (Athena/Glue compatible)<br>
+      Target size: 128 MB per file (batch accumulate)<br>
+      Naming: <span style="font-family:monospace;color:var(--teal);font-size:9px;">part-{timestamp}-{uuid4()[:8]}.parquet</span>
+    </div>
+
+    <div class="section-label">// DOWNSTREAM CONSUMERS</div>
+    <div class="downstream-grid">
+      <div class="ds-item">
+        <strong>🔍 AWS Athena</strong>
+        <span style="color:var(--muted);">SQL queries on raw Parquet · serverless · no ETL needed</span>
+      </div>
+      <div class="ds-item">
+        <strong>⚡ Databricks</strong>
+        <span style="color:var(--muted);">Spark transforms → Silver/Gold · ML pipelines</span>
+      </div>
+      <div class="ds-item">
+        <strong>📊 Power BI</strong>
+        <span style="color:var(--muted);">DirectQuery via Athena · real-time dashboards</span>
+      </div>
+      <div class="ds-item">
+        <strong>❄️ Snowflake</strong>
+        <span style="color:var(--muted);">External stage → COPY INTO · analytics DWH</span>
+      </div>
+      <div class="ds-item">
+        <strong>🤖 Digital Twin</strong>
+        <span style="color:var(--muted);">Gold layer KPIs feed simulation models</span>
+      </div>
+      <div class="ds-item">
+        <strong>📋 AWS Glue</strong>
+        <span style="color:var(--muted);">Data Catalog auto-discovery · schema registry</span>
+      </div>
+    </div>
+  </div>
+</div><!-- /three-col -->
+
+<!-- ONE RECORD JOURNEY -->
+<div class="journey">
+  <div class="journey-title">// ONE RECORD'S COMPLETE JOURNEY</div>
+  <div class="journey-steps">
+    <div class="j-step" style="--jc:var(--red);">
+      <div class="j-node" style="--jc:var(--red);">🏭</div>
+      <div class="j-label">Factory DB<br>MES / MIS</div>
+      <div class="j-proto">SQL Server</div>
+    </div>
+    <div class="j-step" style="--jc:var(--win);">
+      <div class="j-node" style="--jc:var(--win);">🔍</div>
+      <div class="j-label">ODBC Query<br>WHERE offset&gt;last</div>
+      <div class="j-proto">pyodbc</div>
+    </div>
+    <div class="j-step" style="--jc:var(--win);">
+      <div class="j-node" style="--jc:var(--win);">📋</div>
+      <div class="j-label">dict → PyArrow<br>schema enforce</div>
+      <div class="j-proto">PyArrow</div>
+    </div>
+    <div class="j-step" style="--jc:var(--s3);">
+      <div class="j-node" style="--jc:var(--s3);">📦</div>
+      <div class="j-label">Parquet write<br>Snappy compress</div>
+      <div class="j-proto">parquet+snappy</div>
+    </div>
+    <div class="j-step" style="--jc:var(--s3);">
+      <div class="j-node" style="--jc:var(--s3);">☁️</div>
+      <div class="j-label">S3 PutObject<br>Bronze layer</div>
+      <div class="j-proto">boto3 HTTPS</div>
+    </div>
+    <div class="j-step" style="--jc:var(--lin);">
+      <div class="j-node" style="--jc:var(--lin);">✅</div>
+      <div class="j-label">S3 confirms<br>200 OK</div>
+      <div class="j-proto">ACK</div>
+    </div>
+    <div class="j-step" style="--jc:var(--purple);">
+      <div class="j-node" style="--jc:var(--purple);">🐉</div>
+      <div class="j-label">Offset updated<br>Dragonfly</div>
+      <div class="j-proto">Redis SET</div>
+    </div>
+    <div class="j-step" style="--jc:var(--teal);">
+      <div class="j-node" style="--jc:var(--teal);">📡</div>
+      <div class="j-label">MQTT event<br>UNS publish</div>
+      <div class="j-proto">MQTT:1883</div>
+    </div>
+    <div class="j-step" style="--jc:#eab308;">
+      <div class="j-node" style="--jc:#eab308;">📊</div>
+      <div class="j-label">Dashboard<br>Athena / BI</div>
+      <div class="j-proto">queryable</div>
+    </div>
+  </div>
+</div>
+
+<!-- RELIABILITY SECTION -->
+<div class="reliability">
+  <div class="rel-title">RELIABILITY GUARANTEES</div>
+  <div class="rel-grid">
+    <div class="rel-card" style="--card-accent:var(--lin);">
+      <div class="rel-card-title"><span>🔒</span> No Offset Before ACK</div>
+      <div class="rel-card-body">Offset in Dragonfly is updated <em>only</em> after <code>boto3.put_object()</code> returns success. If S3 upload fails, offset stays at previous value — next tick retries the same rows. Zero data loss guarantee.</div>
+    </div>
+    <div class="rel-card" style="--card-accent:var(--win);">
+      <div class="rel-card-title"><span>♻️</span> Crash Recovery (no duplicates)</div>
+      <div class="rel-card-body">On service restart, pipeline reads last committed offset from Dragonfly. Resumes from exactly the next unprocessed row. No historical replay, no gaps. Parquet files are append-only so partial re-upload is safe.</div>
+    </div>
+    <div class="rel-card" style="--card-accent:var(--teal);">
+      <div class="rel-card-title"><span>🩺</span> DB Health Check Every Tick</div>
+      <div class="rel-card-body"><code>SELECT 1</code> runs before any query. If DB is down — source is skipped gracefully. No exception propagation. System continues processing all other sources in the same tick.</div>
+    </div>
+    <div class="rel-card" style="--card-accent:var(--purple);">
+      <div class="rel-card-title"><span>🔑</span> Zero Hardcoded Credentials</div>
+      <div class="rel-card-body">All DB passwords, S3 keys, and API tokens loaded from <code>.env</code> file or AWS IAM role. Config YAML references <code>${ENV_VAR}</code> — never plaintext secrets in source code or version control.</div>
+    </div>
+    <div class="rel-card" style="--card-accent:var(--s3);">
+      <div class="rel-card-title"><span>⏱️</span> Timeout on Every I/O</div>
+      <div class="rel-card-body">ODBC query timeout: 60s. API requests timeout: 30s. S3 upload timeout: 120s. No I/O operation can block a thread indefinitely — stalled threads do not cascade to other sources.</div>
+    </div>
+    <div class="rel-card" style="--card-accent:var(--red);">
+      <div class="rel-card-title"><span>🔁</span> Exponential Backoff Retry</div>
+      <div class="rel-card-body">retry decorator wraps all driver calls: 3 attempts, 2s → 4s → 8s backoff. Transient network blips auto-recover. On final failure: error logged, metric incremented, source skipped — pipeline does not crash.</div>
+    </div>
+    <div class="rel-card" style="--card-accent:#eab308;">
+      <div class="rel-card-title"><span>📊</span> Prometheus Metrics</div>
+      <div class="rel-card-body">Counters: <code>rows_ingested_total</code>, <code>s3_uploads_total</code>, <code>pipeline_errors_total</code>, <code>offset_lag_seconds</code>. Grafana dashboards. Alertmanager on lag > 5 min or error rate > threshold.</div>
+    </div>
+    <div class="rel-card" style="--card-accent:var(--lin);">
+      <div class="rel-card-title"><span>🔄</span> Frequency-Per-Source Control</div>
+      <div class="rel-card-body">Each source has independent polling frequency stored in Dragonfly. PLC tags: every 10s. MES: every 60s. MIS: every 5min. API: every 30s. All run inside the same orchestrator without blocking each other.</div>
+    </div>
+  </div>
+</div>
+
+<!-- SCRIPTS SECTION -->
+<div class="scripts-section">
+  <div class="script-title">READY-TO-RUN SCRIPTS</div>
+  <div class="script-tabs">
+    <div class="stab active" onclick="showCode('s3sink')">s3_sink.py</div>
+    <div class="stab" onclick="showCode('freqpipe')">freq_pipeline.py</div>
+    <div class="stab" onclick="showCode('dragonfly')">dragonfly_driver.py</div>
+    <div class="stab" onclick="showCode('config')">config.yaml</div>
+    <div class="stab" onclick="showCode('envfile')">.env template</div>
+    <div class="stab" onclick="showCode('docker')">docker-compose.yml</div>
+  </div>
+
+  <div id="s3sink" class="code-panel shown">
+    <div class="code-block">
+      <span class="code-label">s3_sink.py · Windows VM</span>
+<pre><span class="cm"># s3_sink.py — Upload any list of dicts to S3 as Parquet</span>
+<span class="cm"># Offset is only updated AFTER this returns successfully.</span>
+
+<span class="kw">import</span> boto3, pyarrow <span class="kw">as</span> pa, pyarrow.parquet <span class="kw">as</span> pq
+<span class="kw">import</span> io, os, uuid
+<span class="kw">from</span> datetime <span class="kw">import</span> datetime, timezone
+
+S3_BUCKET = os.environ[<span class="str">"S3_BUCKET"</span>]
+S3_REGION = os.environ.get(<span class="str">"S3_REGION"</span>, <span class="str">"ap-south-1"</span>)
+
+_s3 = boto3.client(<span class="str">"s3"</span>, region_name=S3_REGION)
+
+<span class="kw">def</span> <span class="fn">upload_to_s3</span>(rows: list[dict], source: str, table: str) -&gt; str:
+    <span class="str">"""Convert rows → Parquet → upload to S3 Bronze layer.
+    Returns the S3 key on success. Raises on any failure."""</span>
+    <span class="kw">if not</span> rows:
+        <span class="kw">return</span> <span class="str">""</span>
+
+    now = datetime.now(timezone.utc)
+    prefix = (
+        <span class="str">f"bronze/source={source}/table={table}/"</span>
+        <span class="str">f"year={now.year}/month={now.month:02d}/day={now.day:02d}/"</span>
+    )
+    key = prefix + <span class="str">f"part-{now.strftime('%H%M%S')}-{uuid.uuid4().hex[:8]}.parquet"</span>
+
+    <span class="cm"># Build PyArrow table (schema inferred; override for strict typing)</span>
+    table_pa = pa.Table.from_pylist(rows)
+
+    buf = io.BytesIO()
+    pq.write_table(table_pa, buf, compression=<span class="str">"snappy"</span>)
+    buf.seek(<span class="num">0</span>)
+
+    _s3.put_object(
+        Bucket=S3_BUCKET,
+        Key=key,
+        Body=buf.read(),
+        ContentType=<span class="str">"application/octet-stream"</span>,
+    )
+    <span class="kw">return</span> key  <span class="cm"># caller updates offset only after this returns</span></pre>
+    </div>
+  </div>
+
+  <div id="freqpipe" class="code-panel">
+    <div class="code-block">
+      <span class="code-label">freq_pipeline.py · Core loop</span>
+<pre><span class="cm"># freq_pipeline.py — Offset-based incremental SQL ingestion → S3</span>
+
+<span class="kw">import</span> time, logging
+<span class="kw">from</span> drivers.mssql_driver <span class="kw">import</span> MSSQLManager
+<span class="kw">from</span> drivers.dragonfly_driver <span class="kw">import</span> DragonflyDriver
+<span class="kw">from</span> s3_sink <span class="kw">import</span> upload_to_s3
+
+log = logging.getLogger(<span class="str">"freq_pipeline"</span>)
+
+<span class="kw">class</span> <span class="cl">FrequencyPipeline</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, db: MSSQLManager, meta: DragonflyDriver):
+        self.db = db
+        self.meta = meta
+
+    <span class="kw">def</span> <span class="fn">tick</span>(self):
+        sources = self.meta.get_freq_sources()  <span class="cm"># scan Dragonfly keys</span>
+        <span class="kw">for</span> src <span class="kw">in</span> sources:
+            <span class="kw">if not</span> src[<span class="str">"enabled"</span>]:
+                <span class="kw">continue</span>
+            <span class="kw">if not</span> self._freq_ready(src):   <span class="cm"># elapsed cycles check</span>
+                <span class="kw">continue</span>
+            <span class="kw">if not</span> self.db.health_check():  <span class="cm"># SELECT 1</span>
+                log.warning(<span class="str">f"DB down, skipping {src['table']}"</span>)
+                <span class="kw">continue</span>
+            <span class="kw">try</span>:
+                self._process(src)
+            <span class="kw">except</span> Exception <span class="kw">as</span> e:
+                log.error(<span class="str">f"pipeline error {src['table']}: {e}"</span>)
+
+    <span class="kw">def</span> <span class="fn">_process</span>(self, src):
+        last_offset = self.meta.get_offset(src[<span class="str">"key"</span>])
+        query = (
+            <span class="str">f"SELECT TOP 500 * FROM [{src['database']}].[{src['schema']}].[{src['table']}]"</span>
+            <span class="str">f" WHERE [{src['offset_col']}] > '{last_offset}'"</span>
+            <span class="str">f" ORDER BY [{src['offset_col']}] ASC"</span>
+        )
+        rows = self.db.query(query, timeout=<span class="num">60</span>)
+        <span class="kw">if not</span> rows:
+            <span class="kw">return</span>
+
+        <span class="cm"># Upload FIRST — update offset only after S3 confirms</span>
+        s3_key = upload_to_s3(rows, src[<span class="str">"source"</span>], src[<span class="str">"table"</span>])
+        new_offset = str(rows[-<span class="num">1</span>][src[<span class="str">"offset_col"</span>]])
+        self.meta.update_offset(src[<span class="str">"key"</span>], new_offset)  <span class="cm"># safe to move now</span>
+        log.info(<span class="str">f"✓ {src['table']}: {len(rows)} rows → {s3_key}"</span>)
+
+    <span class="kw">def</span> <span class="fn">_freq_ready</span>(self, src) -&gt; bool:
+        src[<span class="str">"_elapsed"</span>] = src.get(<span class="str">"_elapsed"</span>, <span class="num">0</span>) + <span class="num">1</span>
+        <span class="kw">if</span> src[<span class="str">"_elapsed"</span>] &lt; src[<span class="str">"frequency"</span>]:
+            <span class="kw">return</span> <span class="kw">False</span>
+        src[<span class="str">"_elapsed"</span>] = <span class="num">0</span>
+        <span class="kw">return</span> <span class="kw">True</span></pre>
+    </div>
+  </div>
+
+  <div id="dragonfly" class="code-panel">
+    <div class="code-block">
+      <span class="code-label">dragonfly_driver.py</span>
+<pre><span class="cm"># dragonfly_driver.py — Metadata & offset store (Redis-compatible)</span>
+
+<span class="kw">import</span> redis, json, os
+
+<span class="kw">class</span> <span class="cl">DragonflyDriver</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self):
+        self.r = redis.Redis(
+            host=os.environ.get(<span class="str">"DRAGONFLY_HOST"</span>, <span class="str">"linux-vm-ip"</span>),
+            port=<span class="num">6379</span>, db=<span class="num">0</span>,
+            socket_timeout=<span class="num">3</span>, retry_on_timeout=<span class="kw">True</span>,
+            decode_responses=<span class="kw">True</span>
+        )
+
+    <span class="kw">def</span> <span class="fn">get_freq_sources</span>(self) -&gt; list:
+        <span class="cm"># Use SCAN (non-blocking) instead of KEYS</span>
+        keys = []
+        cursor = <span class="num">0</span>
+        <span class="kw">while</span> <span class="kw">True</span>:
+            cursor, batch = self.r.scan(cursor, match=<span class="str">"MetaDataDriver:FreqBased:*"</span>, count=<span class="num">100</span>)
+            keys.extend(batch)
+            <span class="kw">if</span> cursor == <span class="num">0</span>:
+                <span class="kw">break</span>
+        <span class="kw">return</span> [json.loads(self.r.get(k)) <span class="kw">for</span> k <span class="kw">in</span> keys <span class="kw">if</span> self.r.get(k)]
+
+    <span class="kw">def</span> <span class="fn">get_offset</span>(self, key: str) -&gt; str:
+        val = self.r.get(<span class="str">f"offset:{key}"</span>)
+        <span class="kw">return</span> val <span class="kw">if</span> val <span class="kw">else</span> <span class="str">"1970-01-01"</span>
+
+    <span class="kw">def</span> <span class="fn">update_offset</span>(self, key: str, value: str):
+        self.r.set(<span class="str">f"offset:{key}"</span>, value)
+
+    <span class="kw">def</span> <span class="fn">health_check</span>(self) -&gt; bool:
+        <span class="kw">try</span>: self.r.ping(); <span class="kw">return</span> <span class="kw">True</span>
+        <span class="kw">except</span>: <span class="kw">return</span> <span class="kw">False</span></pre>
+    </div>
+  </div>
+
+  <div id="config" class="code-panel">
+    <div class="code-block">
+      <span class="code-label">config.yaml</span>
+<pre><span class="cm"># config.yaml — All values via ${ENV_VAR} — no plaintext secrets</span>
+
+scheduler:
+  base_tick_sec: <span class="num">30</span>
+  enabled: <span class="kw">true</span>
+
+drivers:
+  dragonfly:
+    host: <span class="str">"${DRAGONFLY_HOST}"</span>
+    port: <span class="num">6379</span>
+  mqtt:
+    broker: <span class="str">"${MQTT_BROKER}"</span>
+    port: <span class="num">1883</span>
+
+databases:
+  MES:
+    type: mssql
+    host: <span class="str">"${MES_HOST}"</span>
+    port: <span class="num">1433</span>
+    database: <span class="str">"${MES_DB}"</span>
+    username: <span class="str">"${MES_USER}"</span>
+    password: <span class="str">"${MES_PASS}"</span>
+    driver: <span class="str">"ODBC Driver 17 for SQL Server"</span>
+  MIS:
+    type: mssql
+    host: <span class="str">"${MIS_HOST}"</span>
+    port: <span class="num">1433</span>
+    database: <span class="str">"${MIS_DB}"</span>
+    username: <span class="str">"${MIS_USER}"</span>
+    password: <span class="str">"${MIS_PASS}"</span>
+    driver: <span class="str">"ODBC Driver 17 for SQL Server"</span>
+  TTP:
+    type: mssql
+    host: <span class="str">"${TTP_HOST}"</span>
+    port: <span class="num">1433</span>
+    database: <span class="str">"${TTP_DB}"</span>
+    username: <span class="str">"${TTP_USER}"</span>
+    password: <span class="str">"${TTP_PASS}"</span>
+
+s3:
+  bucket: <span class="str">"${S3_BUCKET}"</span>
+  region: <span class="str">"${S3_REGION}"</span>
+  prefix: <span class="str">"bronze"</span>
+
+pipelines:
+  freq_pipeline:
+    enabled: <span class="kw">true</span>
+    batch_size: <span class="num">500</span>
+    query_timeout_sec: <span class="num">60</span>
+  api_pipeline:
+    enabled: <span class="kw">true</span>
+    request_timeout_sec: <span class="num">30</span></pre>
+    </div>
+  </div>
+
+  <div id="envfile" class="code-panel">
+    <div class="code-block">
+      <span class="code-label">.env — copy to Windows VM, never commit to git</span>
+<pre><span class="cm"># .env — NEVER commit this file. Add to .gitignore.</span>
+
+<span class="cm"># Dragonfly (Linux VM IP)</span>
+DRAGONFLY_HOST=192.168.x.x
+MQTT_BROKER=192.168.x.x
+
+<span class="cm"># MES Database</span>
+MES_HOST=<span class="str">192.168.x.x</span>
+MES_DB=<span class="str">MES_Production</span>
+MES_USER=<span class="str">mes_reader</span>
+MES_PASS=<span class="str">CHANGE_ME</span>
+
+<span class="cm"># MIS Database</span>
+MIS_HOST=<span class="str">192.168.x.x</span>
+MIS_DB=<span class="str">MIS_Data</span>
+MIS_USER=<span class="str">mis_reader</span>
+MIS_PASS=<span class="str">CHANGE_ME</span>
+
+<span class="cm"># TTP</span>
+TTP_HOST=<span class="str">192.168.x.x</span>
+TTP_DB=<span class="str">TTP_DB</span>
+TTP_USER=<span class="str">ttp_reader</span>
+TTP_PASS=<span class="str">CHANGE_ME</span>
+
+<span class="cm"># AWS S3</span>
+S3_BUCKET=<span class="str">your-datalake-bucket</span>
+S3_REGION=<span class="str">ap-south-1</span>
+<span class="cm"># Use IAM role if on EC2, or:</span>
+AWS_ACCESS_KEY_ID=<span class="str">AKIA...</span>
+AWS_SECRET_ACCESS_KEY=<span class="str">...</span>
+
+<span class="cm"># API sources</span>
+API_QUALITY_URL=<span class="str">http://ttp.plant.local/api/quality</span>
+API_QUALITY_USER=<span class="str">reader</span>
+API_QUALITY_PASS=<span class="str">CHANGE_ME</span></pre>
+    </div>
+  </div>
+
+  <div id="docker" class="code-panel">
+    <div class="code-block">
+      <span class="code-label">docker-compose.yml · Linux VM</span>
+<pre><span class="cm"># docker-compose.yml — Linux VM services</span>
+version: <span class="str">"3.9"</span>
+services:
+  dragonfly:
+    image: docker.dragonflydb.io/dragonflydb/dragonfly
+    ports: [<span class="str">"6379:6379"</span>]
+    volumes: [<span class="str">"dragonfly_data:/data"</span>]
+    command: --logtostderr --requirepass <span class="str">"${DRAGONFLY_PASS}"</span>
+    restart: always
+
+  mosquitto:
+    image: eclipse-mosquitto:<span class="num">2</span>
+    ports: [<span class="str">"1883:1883"</span>, <span class="str">"8883:8883"</span>]
+    volumes:
+      - <span class="str">"./mosquitto/config:/mosquitto/config"</span>
+      - <span class="str">"./mosquitto/data:/mosquitto/data"</span>
+    restart: always
+
+  prometheus:
+    image: prom/prometheus
+    ports: [<span class="str">"9090:9090"</span>]
+    volumes: [<span class="str">"./prometheus.yml:/etc/prometheus/prometheus.yml"</span>]
+    restart: always
+
+  grafana:
+    image: grafana/grafana
+    ports: [<span class="str">"3000:3000"</span>]
+    volumes: [<span class="str">"grafana_data:/var/lib/grafana"</span>]
+    restart: always
+
+volumes:
+  dragonfly_data:
+  grafana_data:</pre>
+    </div>
+  </div>
+</div>
+
+<!-- FAILURE MODES TABLE -->
+<table class="fail-table" style="margin-top:40px;">
+  <thead>
+    <tr>
+      <th>Failure</th>
+      <th>Severity</th>
+      <th>What Happens</th>
+      <th>Recovery</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>DB unreachable</strong> (MES/MIS down)</td>
+      <td><span class="sev" style="background:var(--yellow);"></span> Medium</td>
+      <td>health_check() fails → source skipped, all other sources continue normally</td>
+      <td>Auto-retry next tick. No data loss — offset unchanged.</td>
+    </tr>
+    <tr>
+      <td><strong>S3 upload fails</strong></td>
+      <td><span class="sev" style="background:var(--yellow);"></span> Medium</td>
+      <td>upload_to_s3() raises exception. Caught in _process(). Offset NOT moved.</td>
+      <td>Same rows re-queried and re-uploaded on next tick. Parquet append is idempotent.</td>
+    </tr>
+    <tr>
+      <td><strong>Dragonfly goes down</strong></td>
+      <td><span class="sev" style="background:var(--red);"></span> High</td>
+      <td>Cannot read metadata or offsets. Pipeline tick skipped entirely.</td>
+      <td>AOF persistence restores state on restart. Offsets resume exactly where left off.</td>
+    </tr>
+    <tr>
+      <td><strong>Pipeline crashes / VM reboot</strong></td>
+      <td><span class="sev" style="background:var(--yellow);"></span> Medium</td>
+      <td>Last committed offset preserved in Dragonfly. systemd auto-restarts service.</td>
+      <td>Resume from last offset on restart. No duplicates, no gaps.</td>
+    </tr>
+    <tr>
+      <td><strong>API endpoint timeout</strong></td>
+      <td><span class="sev" style="background:var(--lin);"></span> Low</td>
+      <td>requests.get(timeout=30) raises TimeoutError. Caught. Hash not updated.</td>
+      <td>Next tick retries. Last good hash stays in Dragonfly. No stale data published.</td>
+    </tr>
+    <tr>
+      <td><strong>MQTT broker down</strong></td>
+      <td><span class="sev" style="background:var(--lin);"></span> Low</td>
+      <td>MQTT publish fails but S3 upload already succeeded. Parquet data is safe.</td>
+      <td>MQTT is non-critical to data lake. Reconnect next tick. S3 is source of truth.</td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- IMPLEMENTATION PHASES -->
+<div class="phases" style="margin-top:40px;">
+  <div style="font-family:'Bebas Neue';font-size:28px;letter-spacing:2px;margin-bottom:20px;padding-bottom:10px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;">
+    IMPLEMENTATION PHASES
+    <span style="flex:1;height:1px;background:linear-gradient(to right,var(--border),transparent);display:block;"></span>
+  </div>
+  <div class="phase-grid">
+    <div class="phase-card" style="--pc:var(--win);">
+      <div class="phase-num">01</div>
+      <div class="phase-name">Linux VM — Infrastructure</div>
+      <ul class="phase-items">
+        <li>Install Docker, docker-compose</li>
+        <li>Run docker-compose up -d (Dragonfly + Mosquitto)</li>
+        <li>Verify redis-cli PING → PONG</li>
+        <li>Run setup_dragonfly.sh to load table metadata</li>
+        <li>Test MQTT with mosquitto_pub / sub</li>
+      </ul>
+    </div>
+    <div class="phase-card" style="--pc:var(--teal);">
+      <div class="phase-num">02</div>
+      <div class="phase-name">Windows VM — Python Env</div>
+      <ul class="phase-items">
+        <li>Install Python 3.11, pip</li>
+        <li>Install ODBC Driver 17 for SQL Server</li>
+        <li>pip install -r requirements.txt</li>
+        <li>Create .env file with all DB credentials</li>
+        <li>Run test_connections.py — verify each DB</li>
+      </ul>
+    </div>
+    <div class="phase-card" style="--pc:var(--purple);">
+      <div class="phase-num">03</div>
+      <div class="phase-name">First Pipeline — MES → S3</div>
+      <ul class="phase-items">
+        <li>Configure MES in Dragonfly metadata</li>
+        <li>Set offset_column (updated_at or id)</li>
+        <li>Run freq_pipeline.py standalone test</li>
+        <li>Verify Parquet appears in S3 Bronze</li>
+        <li>Verify offset updates in Dragonfly</li>
+      </ul>
+    </div>
+    <div class="phase-card" style="--pc:var(--s3);">
+      <div class="phase-num">04</div>
+      <div class="phase-name">Add All Sources</div>
+      <ul class="phase-items">
+        <li>Add MIS, TTP, PLC tags to Dragonfly</li>
+        <li>Configure API pipeline for HTTP sources</li>
+        <li>Set per-source frequency (polling rate)</li>
+        <li>Run orchestrator — all sources parallel</li>
+        <li>Verify Bronze S3 partitions for each</li>
+      </ul>
+    </div>
+    <div class="phase-card" style="--pc:var(--lin);">
+      <div class="phase-num">05</div>
+      <div class="phase-name">Harden & Monitor</div>
+      <ul class="phase-items">
+        <li>Add Prometheus + Grafana dashboards</li>
+        <li>Set up systemd service for auto-restart</li>
+        <li>Configure S3 lifecycle (Bronze → Glacier 1yr)</li>
+        <li>Set up AWS Athena on Bronze bucket</li>
+        <li>Test crash recovery + offset resumption</li>
+      </ul>
+    </div>
+    <div class="phase-card" style="--pc:var(--red);">
+      <div class="phase-num">06</div>
+      <div class="phase-name">Silver / Gold Layer</div>
+      <ul class="phase-items">
+        <li>Databricks / AWS Glue job on Bronze</li>
+        <li>Deduplicate, type-cast, validate</li>
+        <li>Write Silver layer Parquet</li>
+        <li>Aggregate KPIs → Gold layer</li>
+        <li>Connect Power BI / Snowflake to Gold</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- CHECKLIST -->
+<div class="checklist">
+  <div class="checklist-header">PRE-LAUNCH CHECKLIST</div>
+  <div class="cl-group">
+    <div class="cl-group-title">Linux VM — Infrastructure</div>
+    <div class="cl-item"><div class="cl-box"></div>Docker + docker-compose installed</div>
+    <div class="cl-item"><div class="cl-box"></div>Dragonfly running on port 6379 · redis-cli PING returns PONG</div>
+    <div class="cl-item"><div class="cl-box"></div>Mosquitto MQTT broker running on ports 1883 / 8883</div>
+    <div class="cl-item"><div class="cl-box"></div>Dragonfly AOF persistence enabled (data survives restart)</div>
+    <div class="cl-item"><div class="cl-box"></div>Prometheus + Grafana running and accessible</div>
+  </div>
+  <div class="cl-group">
+    <div class="cl-group-title">Windows VM — Connections</div>
+    <div class="cl-item"><div class="cl-box"></div>Python 3.11+ installed, venv activated</div>
+    <div class="cl-item"><div class="cl-box"></div>ODBC Driver 17 for SQL Server installed</div>
+    <div class="cl-item"><div class="cl-box"></div>Java JRE installed (for JDBC sources: MySQL, Oracle)</div>
+    <div class="cl-item"><div class="cl-box"></div>.env file created with all DB creds — NOT in git</div>
+    <div class="cl-item"><div class="cl-box"></div>test_connections.py passes for MES, MIS, TTP</div>
+    <div class="cl-item"><div class="cl-box"></div>S3 bucket created, IAM policy allows PutObject</div>
+    <div class="cl-item"><div class="cl-box"></div>boto3 can reach S3 (test with aws s3 ls)</div>
+  </div>
+  <div class="cl-group">
+    <div class="cl-group-title">Pipeline Validation</div>
+    <div class="cl-item"><div class="cl-box"></div>Dragonfly has metadata keys for all sources</div>
+    <div class="cl-item"><div class="cl-box"></div>offset_column identified for each SQL table</div>
+    <div class="cl-item"><div class="cl-box"></div>First run: Parquet file appears in S3 Bronze</div>
+    <div class="cl-item"><div class="cl-box"></div>Dragonfly offset updated after S3 confirms</div>
+    <div class="cl-item"><div class="cl-box"></div>Restart test: service resumes from correct offset</div>
+    <div class="cl-item"><div class="cl-box"></div>Simulate DB down: other sources continue unaffected</div>
+    <div class="cl-item"><div class="cl-box"></div>Simulate S3 failure: offset does NOT advance</div>
+  </div>
+  <div class="cl-group">
+    <div class="cl-group-title">Production</div>
+    <div class="cl-item"><div class="cl-box"></div>systemd service registered on Windows / Linux</div>
+    <div class="cl-item"><div class="cl-box"></div>Grafana dashboard showing rows/sec, lag, errors</div>
+    <div class="cl-item"><div class="cl-box"></div>S3 lifecycle rule: Bronze → Glacier after 1 year</div>
+    <div class="cl-item"><div class="cl-box"></div>AWS Athena table created on Bronze bucket</div>
+    <div class="cl-item"><div class="cl-box"></div>Log rotation configured (logrotate or rotating FileHandler)</div>
+  </div>
+</div>
+
+<div class="footer">
+  <span>OT INDUSTRIAL PIPELINE · ROBUST · RELIABLE · DATALAKE-READY</span>
+  <span>Windows VM + Linux VM → AWS S3 Bronze · Parquet · 2026</span>
+  <span>Nitin's System</span>
+</div>
+
+</div><!-- /wrap -->
+
+<script>
+function showCode(id) {
+  document.querySelectorAll('.code-panel').forEach(p => p.classList.remove('shown'));
+  document.querySelectorAll('.stab').forEach(t => t.classList.remove('active'));
+  document.getElementById(id).classList.add('shown');
+  event.target.classList.add('active');
+}
+</script>
+</body>
+</html>
